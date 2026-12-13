@@ -61,22 +61,29 @@ a:focus-visible {
   max-width: 1440px;
   margin: 0 auto;
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.app-header-top-row {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  min-height: 40px;
+  min-height: 36px;
 }
 
 .app-brand {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 8px;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .app-logo-mark {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-radius: 9px;
   background: linear-gradient(135deg, #0ea5e9, #0284c7);
   display: inline-flex;
@@ -88,22 +95,39 @@ a:focus-visible {
 
 .app-title {
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.96rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.header-stats-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .header-stats {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
+  padding: 3px 10px;
   border-radius: var(--radius-full);
   background-color: rgba(255, 255, 255, 0.1);
   color: #e2e8f0;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 600;
+  white-space: nowrap;
+}
+
+.header-sheet-label-mobile {
+  font-size: 0.72rem;
+  color: #94a3b8;
   white-space: nowrap;
 }
 
@@ -131,14 +155,83 @@ a:focus-visible {
   flex-shrink: 0;
 }
 
-@media (max-width: 639px) {
+.header-label-desktop {
+  display: none;
+}
+
+.header-count-mobile {
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.header-action-btn {
+  min-width: 34px;
+  padding: 0 8px;
+}
+
+@media (min-width: 700px) {
+  .app-header {
+    padding: 8px var(--space-4);
+  }
+
+  .app-header-inner {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 42px;
+  }
+
+  .app-header-top-row {
+    display: contents;
+  }
+
+  .app-brand {
+    flex: 0 0 auto;
+    order: 1;
+  }
+
+  .header-stats-wrap {
+    order: 2;
+    flex: 1 1 auto;
+    justify-content: flex-start;
+    padding-top: 0;
+    border-top: none;
+  }
+
+  .header-actions {
+    order: 3;
+  }
+
   .app-title {
-    font-size: 0.92rem;
+    font-size: 1rem;
   }
 
   .header-label-desktop {
+    display: inline;
+  }
+
+  .header-count-mobile,
+  .header-sheet-label-mobile {
     display: none;
   }
+
+  .header-action-btn {
+    padding: 0 11px;
+  }
+}
+
+/* In-app WebView notice (Zalo / Messenger) */
+.inapp-browser-banner {
+  background-color: #fef3c7;
+  color: #78350f;
+  border-bottom: 1px solid #fcd34d;
+  padding: 8px var(--space-3);
+  font-size: 0.78rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 /* Main Responsive Workspace */
@@ -323,18 +416,22 @@ a:focus-visible {
 
 .segmented-btn {
   min-height: 36px;
-  padding: 5px 8px;
+  min-width: 0;
+  padding: 5px 6px;
   border: none;
   border-radius: 9px;
   background: transparent;
   color: var(--text-muted);
   font-weight: 600;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 
@@ -1030,17 +1127,24 @@ a:focus-visible {
   background-color: var(--color-primary-soft);
 }
 
+.mobile-nav-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .mobile-nav-badge {
   position: absolute;
-  top: 2px;
-  right: 12px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
+  top: -5px;
+  right: -12px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
   border-radius: var(--radius-full);
   background-color: var(--color-primary);
   color: #ffffff;
-  font-size: 0.65rem;
+  font-size: 0.64rem;
   font-weight: 700;
   display: inline-flex;
   align-items: center;

@@ -380,11 +380,12 @@ export function SyncExportModal({
                   </span>
                 )}
               </label>
-              <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+              <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
                 <input
                   id="oauth-spreadsheet"
                   type="text"
                   className="input"
+                  style={{ flex: '1 1 200px' }}
                   placeholder="https://docs.google.com/spreadsheets/d/... hoặc ID"
                   value={syncConfig.oauth.spreadsheetInput}
                   onChange={(e) =>

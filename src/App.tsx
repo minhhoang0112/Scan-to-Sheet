@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CloudUpload, List, ScanBarcode, Settings } from 'lucide-react';
+import { CloudUpload, List, ScanBarcode, Settings, X } from 'lucide-react';
 import { BatchTable, type StatusFilter } from './components/BatchTable';
 import { ColumnsModal } from './components/ColumnsModal';
 import {
@@ -153,6 +153,10 @@ export function App() {
   const [isColumnsOpen, setIsColumnsOpen] = useState(false);
   const [isSyncOpen, setIsSyncOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [showInAppBanner, setShowInAppBanner] = useState(() => {
+    if (typeof navigator === 'undefined') return false;
+    return /Zalo|FBAN|FBAV|Messenger|Instagram|Line\//i.test(navigator.userAgent);
+  });
 
   // Refs for synchronous rapid-burst wedge & camera processing
   const draftRef = useRef(draft);
@@ -955,6 +959,25 @@ export function App() {
 
   return (
     <div className="app-shell">
+      {showInAppBanner && (
+        <div className="inapp-browser-banner" role="alert">
+          <span>
+            Đang mở trong trình duyệt <strong>Zalo / Messenger</strong> — hãy bấm dấu{' '}
+            <strong>⋯</strong> chọn <strong>Mở bằng Safari / Chrome</strong> để dùng Camera và
+            Đăng nhập Google mượt nhất.
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm btn-icon"
+            style={{ minWidth: '28px', width: '28px', height: '28px', minHeight: '28px' }}
+            onClick={() => setShowInAppBanner(false)}
+            aria-label="Đóng thông báo"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
       <HeaderBar
         stats={stats}
         soundEnabled={prefs.soundEnabled}
@@ -1039,7 +1062,9 @@ export function App() {
           className="mobile-nav-btn primary"
           onClick={() => scrollToSection('scanner-section')}
         >
-          <ScanBarcode size={19} aria-hidden="true" />
+          <span className="mobile-nav-icon-wrap">
+            <ScanBarcode size={19} aria-hidden="true" />
+          </span>
           <span>Quét mã</span>
         </button>
 
@@ -1048,11 +1073,13 @@ export function App() {
           className="mobile-nav-btn"
           onClick={() => scrollToSection('batch-section')}
         >
-          <List size={19} aria-hidden="true" />
+          <span className="mobile-nav-icon-wrap">
+            <List size={19} aria-hidden="true" />
+            {stats.total > 0 && (
+              <span className="mobile-nav-badge">{stats.total}</span>
+            )}
+          </span>
           <span>Danh sách</span>
-          {stats.total > 0 && (
-            <span className="mobile-nav-badge">{stats.total}</span>
-          )}
         </button>
 
         <button
@@ -1060,11 +1087,13 @@ export function App() {
           className="mobile-nav-btn"
           onClick={() => setIsSyncOpen(true)}
         >
-          <CloudUpload size={19} aria-hidden="true" />
+          <span className="mobile-nav-icon-wrap">
+            <CloudUpload size={19} aria-hidden="true" />
+            {stats.unsent > 0 && (
+              <span className="mobile-nav-badge">{stats.unsent}</span>
+            )}
+          </span>
           <span>Gửi Sheet</span>
-          {stats.unsent > 0 && (
-            <span className="mobile-nav-badge">{stats.unsent}</span>
-          )}
         </button>
 
         <button
@@ -1072,7 +1101,9 @@ export function App() {
           className="mobile-nav-btn"
           onClick={() => setIsSettingsOpen(true)}
         >
-          <Settings size={19} aria-hidden="true" />
+          <span className="mobile-nav-icon-wrap">
+            <Settings size={19} aria-hidden="true" />
+          </span>
           <span>Cài đặt</span>
         </button>
       </nav>

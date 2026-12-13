@@ -429,4 +429,53 @@ test.describe('Scan-to-Sheet E2E (Desktop & Mobile)', () => {
 
     errors.assertZeroErrors();
   });
+
+  test('has zero header overlap and zero horizontal overflow across main screen and modals', async ({
+    page,
+  }) => {
+    const errors = attachErrorCollectors(page);
+    await page.goto('/');
+    await expect(page.getByTestId('batch-counter')).toBeVisible();
+
+    const checkNoOverlap = (
+      a: { x: number; y: number; width: number; height: number },
+      b: { x: number; y: number; width: number; height: number },
+    ) => {
+      const separated =
+        a.x + a.width <= b.x + 1 ||
+        b.x + b.width <= a.x + 1 ||
+        a.y + a.height <= b.y + 1 ||
+        b.y + b.height <= a.y + 1;
+      expect(separated).toBe(true);
+    };
+
+    const pageOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(pageOverflow).toBeLessThanOrEqual(1);
+
+    const brandBox = await page.locator('.app-brand').boundingBox();
+    const statsBox = await page.getByTestId('batch-counter').boundingBox();
+    const actionsBox = await page.locator('.header-actions').boundingBox();
+    expect(brandBox && statsBox && actionsBox).toBeTruthy();
+    checkNoOverlap(brandBox!, actionsBox!);
+    checkNoOverlap(statsBox!, actionsBox!);
+
+    // Verify all 3 modals fit cleanly without horizontal overflow
+    for (const [openId, modalId, closeId] of [
+      ['open-settings-btn', 'settings-modal', 'close-settings-btn'],
+      ['open-columns-btn', 'columns-modal', 'close-columns-btn'],
+      ['open-sync-btn', 'sync-modal', 'close-sync-btn'],
+    ] as const) {
+      await page.getByTestId(openId).click();
+      await expect(page.getByTestId(modalId)).toBeVisible();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(1);
+      await page.getByTestId(closeId).click();
+    }
+
+    errors.assertZeroErrors();
+  });
 });

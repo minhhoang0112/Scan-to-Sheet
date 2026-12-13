@@ -175,12 +175,8 @@ export function ColumnsModal({
                 </div>
 
                 <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: isCore ? '1fr' : '1fr 1fr',
-                    gap: 'var(--space-2)',
-                    alignItems: 'end',
-                  }}
+                  className={isCore ? 'field-group' : 'field-grid-2'}
+                  style={{ alignItems: 'end' }}
                 >
                   <div className="field-group">
                     <label
@@ -249,13 +245,7 @@ export function ColumnsModal({
           }}
         >
           <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>Thêm cột tùy chỉnh</div>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: 'var(--space-2)',
-            }}
-          >
+          <div className="field-grid-2">
             <div className="field-group">
               <label htmlFor="new-custom-col-label" className="field-label">
                 Tên cột
