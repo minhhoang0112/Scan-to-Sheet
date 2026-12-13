@@ -182,6 +182,33 @@ export function ScannerPanel({
     };
   }, [stopCamera]);
 
+  // Ensure iOS WebKit sees playsinline / webkit-playsinline attributes from initial mount
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = true;
+    video.playsInline = true;
+    video.controls = false;
+    video.setAttribute('playsinline', 'true');
+    video.setAttribute('webkit-playsinline', 'true');
+    video.setAttribute('muted', 'true');
+
+    const handleBeginFullscreen = () => {
+      const webkitVideo = video as HTMLVideoElement & {
+        webkitExitFullscreen?: () => void;
+      };
+      try {
+        webkitVideo.webkitExitFullscreen?.();
+      } catch {
+        // Ignore if not supported
+      }
+    };
+    video.addEventListener('webkitbeginfullscreen', handleBeginFullscreen);
+    return () => {
+      video.removeEventListener('webkitbeginfullscreen', handleBeginFullscreen);
+    };
+  }, [inputChannel]);
+
   useEffect(() => {
     return () => {
       if (imagePreviewUrl) {
@@ -248,8 +275,16 @@ export function ScannerPanel({
         }
 
         if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play().catch(() => undefined);
+          const video = videoRef.current;
+          // Enforce inline playback on iOS Safari / WebKit & in-app browsers (prevents native fullscreen takeover)
+          video.muted = true;
+          video.playsInline = true;
+          video.controls = false;
+          video.setAttribute('playsinline', 'true');
+          video.setAttribute('webkit-playsinline', 'true');
+          video.setAttribute('muted', 'true');
+          video.srcObject = stream;
+          await video.play().catch(() => undefined);
         }
 
         setCameraActive(true);
@@ -475,6 +510,9 @@ export function ScannerPanel({
                   playsInline
                   muted
                   autoPlay
+                  controls={false}
+                  disablePictureInPicture
+                  disableRemotePlayback
                 />
                 <canvas ref={videoCanvasRef} className="viewfinder-overlay" />
 
