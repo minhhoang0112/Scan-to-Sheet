@@ -935,21 +935,34 @@ export function App() {
 
   const isSheetConfigured = useMemo(() => {
     if (syncConfig.mode === 'apps_script') {
-      return validateAppsScriptUrl(syncConfig.appsScript.webAppUrl);
+      return Boolean(
+        validateAppsScriptUrl(syncConfig.appsScript.webAppUrl) &&
+          (syncConfig.appsScript.spreadsheetId?.trim() ||
+            syncConfig.appsScript.spreadsheetInput?.trim()),
+      );
     }
     return Boolean(accessToken.trim() && syncConfig.oauth.spreadsheetId.trim());
   }, [accessToken, syncConfig]);
 
   const sheetSummary = useMemo(() => {
     if (syncConfig.mode === 'apps_script') {
-      return validateAppsScriptUrl(syncConfig.appsScript.webAppUrl)
-        ? `Apps Script Bridge · Tab: ${syncConfig.appsScript.sheetName || 'Sheet1'}`
-        : 'Chưa nhập URL Apps Script Bridge.';
+      if (
+        validateAppsScriptUrl(syncConfig.appsScript.webAppUrl) &&
+        (syncConfig.appsScript.spreadsheetId?.trim() ||
+          syncConfig.appsScript.spreadsheetInput?.trim())
+      ) {
+        return `Dán link Sheet · ${
+          syncConfig.appsScript.spreadsheetTitle ||
+          syncConfig.appsScript.spreadsheetId ||
+          'Đã gắn link'
+        } (${syncConfig.appsScript.sheetName || 'Trang tính1'})`;
+      }
+      return 'Chưa dán link Google Sheet đích.';
     }
     if (accessToken.trim() && syncConfig.oauth.spreadsheetId.trim()) {
-      return `Google OAuth · ${syncConfig.oauth.spreadsheetTitle || syncConfig.oauth.spreadsheetId} (${syncConfig.oauth.sheetName})`;
+      return `Đăng nhập Google · ${syncConfig.oauth.spreadsheetTitle || syncConfig.oauth.spreadsheetId} (${syncConfig.oauth.sheetName})`;
     }
-    return 'Chưa đăng nhập Google OAuth hoặc chưa chọn Spreadsheet.';
+    return 'Chưa đăng nhập Google hoặc chưa chọn Spreadsheet.';
   }, [accessToken, syncConfig]);
 
   const scrollToSection = (id: string) => {

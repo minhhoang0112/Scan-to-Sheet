@@ -180,13 +180,28 @@ export function useSyncConfig() {
 
   const updateAppsScriptConfig = useCallback(
     (patch: Partial<AppsScriptConfig>) => {
-      persist((prev) => ({
-        ...prev,
-        appsScript: {
-          ...prev.appsScript,
-          ...patch,
-        },
-      }));
+      persist((prev) => {
+        const nextSpreadsheetInput =
+          patch.spreadsheetInput !== undefined
+            ? patch.spreadsheetInput
+            : prev.appsScript.spreadsheetInput ?? '';
+        const nextSpreadsheetId =
+          patch.spreadsheetId !== undefined
+            ? patch.spreadsheetId
+            : patch.spreadsheetInput !== undefined
+              ? parseSpreadsheetId(nextSpreadsheetInput)
+              : prev.appsScript.spreadsheetId ?? '';
+
+        return {
+          ...prev,
+          appsScript: {
+            ...prev.appsScript,
+            ...patch,
+            spreadsheetInput: nextSpreadsheetInput,
+            spreadsheetId: nextSpreadsheetId,
+          },
+        };
+      });
     },
     [persist],
   );

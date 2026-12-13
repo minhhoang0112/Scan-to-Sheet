@@ -17,6 +17,7 @@ import {
 import { APPS_SCRIPT_TEMPLATE } from '../constants/appsScriptTemplate';
 import type { BatchStats } from '../hooks/useBatchRecords';
 import {
+  fetchSpreadsheetMetaViaAppsScript,
   syncRecordsWithAppsScript,
   validateAppsScriptUrl,
 } from '../services/appsScriptSync';
@@ -78,6 +79,7 @@ export function SyncExportModal({
   onRecordsError,
 }: SyncExportModalProps) {
   const [availableTabs, setAvailableTabs] = useState<string[]>([]);
+  const [bridgeTabs, setBridgeTabs] = useState<string[]>([]);
   const [isLoadingMeta, setIsLoadingMeta] = useState(false);
   const [metaError, setMetaError] = useState('');
 
@@ -91,6 +93,7 @@ export function SyncExportModal({
 
   const [showTemplate, setShowTemplate] = useState(false);
   const [showAdvancedOAuth, setShowAdvancedOAuth] = useState(false);
+  const [showAdvancedBridge, setShowAdvancedBridge] = useState(false);
   const [copiedTemplate, setCopiedTemplate] = useState(false);
   const [exportScope, setExportScope] = useState<'all' | 'unsent'>('all');
 
@@ -101,6 +104,7 @@ export function SyncExportModal({
     /^(\d{1,3}\.){3}\d{1,3}$/.test(window.location.hostname) &&
     window.location.hostname !== '127.0.0.1';
   const hasConfiguredClientId = Boolean(syncConfig.oauth.clientId.trim());
+  const hasConfiguredBridgeUrl = validateAppsScriptUrl(syncConfig.appsScript.webAppUrl);
 
   const unsentRecords = records.filter(
     (r) => r.syncStatus === 'pending' || r.syncStatus === 'error',
@@ -185,7 +189,44 @@ export function SyncExportModal({
     }
   };
 
-  const handleAppsScriptSync = async () => {
+  const handleLoadBridgeTabs = async () => {
+    setMetaError('');
+    const sheetInput =
+      syncConfig.appsScript.spreadsheetId || syncConfig.appsScript.spreadsheetInput || '';
+    const parsedId = parseSpreadsheetId(sheetInput);
+    if (!parsedId) {
+      setMetaError('Hãy dán link Google Sheets (docs.google.com/spreadsheets/d/...) hợp lệ.');
+      return;
+    }
+
+    setIsLoadingMeta(true);
+    try {
+      const meta = await fetchSpreadsheetMetaViaAppsScript(
+        syncConfig.appsScript.webAppUrl,
+        parsedId,
+      );
+      setBridgeTabs(meta.sheetNames);
+      onUpdateAppsScriptConfig({
+        spreadsheetId: parsedId,
+        spreadsheetTitle: meta.title,
+        sheetName:
+          syncConfig.appsScript.sheetName &&
+          meta.sheetNames.includes(syncConfig.appsScript.sheetName)
+            ? syncConfig.appsScript.sheetName
+            : meta.sheetNames[0] || syncConfig.appsScript.sheetName || 'Sheet1',
+      });
+    } catch (err) {
+      setMetaError(
+        err instanceof Error
+          ? err.message
+          : 'Không tải được tab Sheet. Hãy kiểm tra link đã bật quyền "Người chỉnh sửa" chưa.',
+      );
+    } finally {
+      setIsLoadingMeta(false);
+    }
+  };
+
+  const handleAppsScriptSync = async (allowHeaderMismatch = false) => {
     if (isSyncingRef.current) return;
     isSyncingRef.current = true;
     setIsSyncing(true);
@@ -198,11 +239,21 @@ export function SyncExportModal({
         columns,
         config: syncConfig.appsScript,
         chunkSize: syncConfig.chunkSize,
+        allowHeaderMismatch,
         onChunkSynced,
+        onResolvedSheetMeta: (resolvedSheetName, spreadsheetTitle) => {
+          onUpdateAppsScriptConfig({
+            sheetName: resolvedSheetName,
+            ...(spreadsheetTitle ? { spreadsheetTitle } : {}),
+          });
+        },
       });
 
       setLastSyncResult(result);
-      if (result.failedIds.length > 0 && result.errorMessage) {
+      if (result.headerMismatch) {
+        setHeaderMismatch(result.headerMismatch);
+      }
+      if (result.failedIds.length > 0 && result.errorMessage && !result.headerMismatch) {
         await onRecordsError(result.failedIds, result.errorMessage);
       }
     } finally {
@@ -260,23 +311,23 @@ export function SyncExportModal({
           <button
             type="button"
             role="tab"
-            aria-selected={syncConfig.mode === 'oauth'}
-            className={`segmented-btn ${syncConfig.mode === 'oauth' ? 'active' : ''}`}
-            onClick={() => onSetSyncMode('oauth')}
-            data-testid="sync-tab-oauth"
-          >
-            <span>Google OAuth</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
             aria-selected={syncConfig.mode === 'apps_script'}
             className={`segmented-btn ${syncConfig.mode === 'apps_script' ? 'active' : ''}`}
             onClick={() => onSetSyncMode('apps_script')}
             data-testid="sync-tab-apps-script"
           >
-            <span>Apps Script (Khuyên dùng)</span>
+            <span>Dán link Sheet (Nhanh)</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={syncConfig.mode === 'oauth'}
+            className={`segmented-btn ${syncConfig.mode === 'oauth' ? 'active' : ''}`}
+            onClick={() => onSetSyncMode('oauth')}
+            data-testid="sync-tab-oauth"
+          >
+            <span>Đăng nhập Google</span>
           </button>
         </div>
 
@@ -485,134 +536,232 @@ export function SyncExportModal({
           </div>
         )}
 
-        {/* Mode 2: Apps Script Bridge */}
+        {/* Mode 2: Quick Multi-Sheet Bridge (Zero-Login) */}
         {syncConfig.mode === 'apps_script' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-            <div className="field-group">
-              <label htmlFor="apps-script-url" className="field-label">
-                Google Apps Script Web App URL
-              </label>
-              <input
-                id="apps-script-url"
-                type="url"
-                className="input input-mono"
-                placeholder="https://script.google.com/macros/s/.../exec"
-                value={syncConfig.appsScript.webAppUrl}
-                onChange={(e) =>
-                  onUpdateAppsScriptConfig({ webAppUrl: e.target.value })
-                }
-                data-testid="apps-script-url-input"
-              />
-            </div>
-
-            {!isAppsScriptUrlValid && (
-              <div className="notice notice-warning">
-                {isSpreadsheetUrlPastedInAppsScript ? (
-                  <>
-                    Bạn đang dán nhầm <strong>link Google Sheet</strong> (
-                    <code>docs.google.com/spreadsheets/...</code>). Ô này cần dán{' '}
-                    <strong>link Web App sau khi triển khai Apps Script</strong> có dạng{' '}
-                    <code>https://script.google.com/macros/s/.../exec</code> (xem hướng dẫn 1 phút
-                    ngay bên dưới).
-                  </>
-                ) : (
-                  <>
-                    Hãy nhập URL Apps Script hợp lệ bắt đầu bằng <code>https://</code> (có dạng{' '}
-                    <code>https://script.google.com/macros/s/.../exec</code>).
-                  </>
-                )}
+            {hasConfiguredBridgeUrl && (
+              <div className="notice notice-success" style={{ fontSize: '0.78rem' }}>
+                <strong>Không cần đăng nhập Google!</strong> Chỉ cần dán link bất kỳ file Google
+                Sheet nào đã mở quyền <em>"Bất kỳ ai có liên kết đều là Người chỉnh sửa"</em> rồi
+                bấm gửi.
               </div>
             )}
 
             <div className="field-group">
-              <label htmlFor="apps-script-sheet" className="field-label">
-                Tên tab Sheet đích (Tùy chọn)
+              <label htmlFor="apps-script-spreadsheet" className="field-label">
+                <span>Link Google Sheets hoặc Spreadsheet ID</span>
+                {syncConfig.appsScript.spreadsheetTitle && (
+                  <span className="badge badge-neutral">
+                    {syncConfig.appsScript.spreadsheetTitle}
+                  </span>
+                )}
               </label>
-              <input
-                id="apps-script-sheet"
-                type="text"
-                className="input"
-                placeholder="Sheet1"
-                value={syncConfig.appsScript.sheetName ?? ''}
-                onChange={(e) =>
-                  onUpdateAppsScriptConfig({ sheetName: e.target.value })
-                }
-                data-testid="apps-script-sheet-input"
-              />
+              <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+                <input
+                  id="apps-script-spreadsheet"
+                  type="text"
+                  className="input"
+                  style={{ flex: '1 1 200px' }}
+                  placeholder="https://docs.google.com/spreadsheets/d/..."
+                  value={syncConfig.appsScript.spreadsheetInput ?? ''}
+                  onChange={(e) =>
+                    onUpdateAppsScriptConfig({ spreadsheetInput: e.target.value })
+                  }
+                  data-testid="apps-script-spreadsheet-input"
+                />
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={isLoadingMeta || !hasConfiguredBridgeUrl}
+                  onClick={() => void handleLoadBridgeTabs()}
+                  data-testid="load-bridge-tabs-btn"
+                >
+                  <RefreshCw size={15} aria-hidden="true" />
+                  <span>{isLoadingMeta ? 'Đang tải...' : 'Tải tab Sheet'}</span>
+                </button>
+              </div>
             </div>
+
+            {metaError && <div className="notice notice-danger">{metaError}</div>}
+
+            <div className="field-group">
+              <label htmlFor="apps-script-sheet" className="field-label">
+                Tên tab Sheet (tự chọn tab đầu nếu để mặc định)
+              </label>
+              {bridgeTabs.length > 0 ? (
+                <select
+                  id="apps-script-sheet"
+                  className="select"
+                  value={syncConfig.appsScript.sheetName ?? ''}
+                  onChange={(e) =>
+                    onUpdateAppsScriptConfig({ sheetName: e.target.value })
+                  }
+                  data-testid="apps-script-sheet-input"
+                >
+                  {bridgeTabs.map((tab) => (
+                    <option key={tab} value={tab}>
+                      {tab}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  id="apps-script-sheet"
+                  type="text"
+                  className="input"
+                  placeholder="Sheet1 hoặc Trang tính1"
+                  value={syncConfig.appsScript.sheetName ?? ''}
+                  onChange={(e) =>
+                    onUpdateAppsScriptConfig({ sheetName: e.target.value })
+                  }
+                  data-testid="apps-script-sheet-input"
+                />
+              )}
+            </div>
+
+            {headerMismatch && (
+              <div className="notice notice-warning" data-testid="header-mismatch-warning">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}>
+                  <AlertTriangle size={16} aria-hidden="true" />
+                  <span>Tiêu đề dòng 1 trên Google Sheet không khớp cấu hình cột</span>
+                </div>
+                <div style={{ fontSize: '0.78rem' }}>
+                  <div>
+                    <strong>Kỳ vọng:</strong> [{headerMismatch.expected.join(', ')}]
+                  </div>
+                  <div>
+                    <strong>Đang có trên Sheet:</strong> [{headerMismatch.actual.join(', ')}]
+                  </div>
+                </div>
+                <div className="row-actions">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => void handleAppsScriptSync(true)}
+                    data-testid="allow-header-mismatch-btn"
+                  >
+                    Vẫn gửi dữ liệu (bỏ qua lệch tiêu đề)
+                  </button>
+                </div>
+              </div>
+            )}
 
             <button
               type="button"
               className="btn btn-primary"
               disabled={isSyncing || stats.unsent === 0}
-              onClick={() => void handleAppsScriptSync()}
+              onClick={() => void handleAppsScriptSync(false)}
               data-testid="sync-unsent-btn"
             >
               <CloudUpload size={16} aria-hidden="true" />
               <span>
                 {isSyncing
                   ? 'Đang gửi...'
-                  : `Gửi ${stats.unsent} dòng qua Apps Script`}
+                  : `Gửi ${stats.unsent} dòng lên Google Sheets`}
               </span>
             </button>
 
-            <div
-              style={{
-                border: '1px solid var(--border-subtle)',
-                borderRadius: 'var(--radius-md)',
-                padding: 'var(--space-2) var(--space-3)',
-              }}
-            >
-              <div className="row-actions" style={{ justifyContent: 'space-between' }}>
+            {hasConfiguredBridgeUrl && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                 <button
                   type="button"
                   className="btn btn-sm"
-                  onClick={() => setShowTemplate((v) => !v)}
-                  data-testid="toggle-apps-script-template-btn"
+                  style={{
+                    minHeight: '28px',
+                    fontSize: '0.74rem',
+                    border: 'none',
+                    color: 'var(--text-muted)',
+                  }}
+                  onClick={() => setShowAdvancedBridge((v) => !v)}
+                  data-testid="toggle-apps-script-advanced-btn"
                 >
-                  {showTemplate ? (
-                    <ChevronUp size={14} aria-hidden="true" />
-                  ) : (
-                    <ChevronDown size={14} aria-hidden="true" />
-                  )}
-                  <span>{showTemplate ? 'Ẩn' : 'Xem'} mã Apps Script (.gs)</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => void handleCopyTemplate()}
-                  data-testid="copy-apps-script-btn"
-                >
-                  {copiedTemplate ? (
-                    <Check size={14} aria-hidden="true" />
-                  ) : (
-                    <Copy size={14} aria-hidden="true" />
-                  )}
-                  <span>{copiedTemplate ? 'Đã sao chép!' : 'Copy mã .gs'}</span>
+                  {showAdvancedBridge
+                    ? 'Ẩn cài đặt cầu nối'
+                    : 'Cài đặt nâng cao (đổi URL cầu nối Apps Script)'}
                 </button>
               </div>
+            )}
 
-              {showTemplate && (
-                <pre className="code-block" style={{ marginTop: 'var(--space-2)' }}>
-                  {APPS_SCRIPT_TEMPLATE}
-                </pre>
-              )}
+            {(!hasConfiguredBridgeUrl || showAdvancedBridge) && (
+              <>
+                <div className="field-group">
+                  <label htmlFor="apps-script-url" className="field-label">
+                    Google Apps Script Web App URL
+                  </label>
+                  <input
+                    id="apps-script-url"
+                    type="url"
+                    className="input input-mono"
+                    placeholder="https://script.google.com/macros/s/.../exec"
+                    value={syncConfig.appsScript.webAppUrl}
+                    onChange={(e) =>
+                      onUpdateAppsScriptConfig({ webAppUrl: e.target.value })
+                    }
+                    data-testid="apps-script-url-input"
+                  />
+                </div>
 
-              <div
-                style={{
-                  marginTop: '8px',
-                  fontSize: '0.75rem',
-                  color: 'var(--text-muted)',
-                  lineHeight: 1.5,
-                }}
-              >
-                <strong>Cài nhanh trong 1 phút:</strong> Mở Google Sheet →{' '}
-                <em>Tiện ích mở rộng → Apps Script</em> → dán mã <code>.gs</code> trên →{' '}
-                <em>Triển khai → Tùy chọn triển khai mới → Ứng dụng web</em> (Quyền truy cập:{' '}
-                <em>Bất kỳ ai</em>) → copy URL dán vào ô phía trên.
-              </div>
-            </div>
+                {!isAppsScriptUrlValid && (
+                  <div className="notice notice-warning">
+                    {isSpreadsheetUrlPastedInAppsScript ? (
+                      <>
+                        Bạn đang dán nhầm <strong>link Google Sheet</strong> vào ô cầu nối. Hãy dán
+                        link Google Sheet vào ô <strong>Link Google Sheets</strong> ở phía trên!
+                      </>
+                    ) : (
+                      <>
+                        Hãy nhập URL Apps Script hợp lệ bắt đầu bằng <code>https://</code> (có dạng{' '}
+                        <code>https://script.google.com/macros/s/.../exec</code>).
+                      </>
+                    )}
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    border: '1px solid var(--border-subtle)',
+                    borderRadius: 'var(--radius-md)',
+                    padding: 'var(--space-2) var(--space-3)',
+                  }}
+                >
+                  <div className="row-actions" style={{ justifyContent: 'space-between' }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setShowTemplate((v) => !v)}
+                      data-testid="toggle-apps-script-template-btn"
+                    >
+                      {showTemplate ? (
+                        <ChevronUp size={14} aria-hidden="true" />
+                      ) : (
+                        <ChevronDown size={14} aria-hidden="true" />
+                      )}
+                      <span>{showTemplate ? 'Ẩn' : 'Xem'} mã Apps Script (.gs)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => void handleCopyTemplate()}
+                      data-testid="copy-apps-script-btn"
+                    >
+                      {copiedTemplate ? (
+                        <Check size={14} aria-hidden="true" />
+                      ) : (
+                        <Copy size={14} aria-hidden="true" />
+                      )}
+                      <span>{copiedTemplate ? 'Đã sao chép!' : 'Copy mã .gs'}</span>
+                    </button>
+                  </div>
+
+                  {showTemplate && (
+                    <pre className="code-block" style={{ marginTop: 'var(--space-2)' }}>
+                      {APPS_SCRIPT_TEMPLATE}
+                    </pre>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         )}
 

@@ -1,18 +1,51 @@
 export const APPS_SCRIPT_TEMPLATE = `/**
- * Scan-to-Sheet Google Apps Script Web App Bridge
+ * Scan-to-Sheet Master Multi-Sheet Bridge (Google Apps Script Web App)
  *
- * Deployment steps:
- * 1. Open your target Google Sheet -> Extensions -> Apps Script.
- * 2. Replace Code.gs with this script and Save.
- * 3. Click Deploy -> New deployment -> Select type: Web app.
- * 4. Execute as: Me | Who has access: Anyone.
- * 5. Copy the Web App URL (https://script.google.com/macros/s/.../exec) into Scan-to-Sheet.
+ * Supports writing to ANY Google Sheet by spreadsheetId (shared as "Anyone with the link: Editor"
+ * or shared directly with the deploying Google account) — ZERO Google OAuth login needed for users!
+ *
+ * Deployment steps (1 time only):
+ * 1. Go to https://script.google.com -> New project -> paste this script into Code.gs and Save.
+ * 2. Click Deploy -> New deployment -> Select type: Web app.
+ * 3. Execute as: Me | Who has access: Anyone -> Deploy & authorize once.
+ * 4. Copy the Web App URL (https://script.google.com/macros/s/.../exec) into Scan-to-Sheet.
  */
 
 function jsonResponse_(payload) {
   return ContentService
     .createTextOutput(JSON.stringify(payload))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+function openTargetSpreadsheet_(spreadsheetId) {
+  if (spreadsheetId) {
+    return SpreadsheetApp.openById(String(spreadsheetId).trim());
+  }
+  var active = SpreadsheetApp.getActiveSpreadsheet();
+  if (!active) {
+    throw new Error('Missing spreadsheetId — paste a Google Sheet link first.');
+  }
+  return active;
+}
+
+function resolveTargetSheet_(ss, requestedSheetName) {
+  var name = requestedSheetName ? String(requestedSheetName).trim() : '';
+  if (name) {
+    var exact = ss.getSheetByName(name);
+    if (exact) return exact;
+    // If default "Sheet1" does not exist (e.g. Vietnamese "Trang tính1"), use the first real tab
+    if (name.toLowerCase() === 'sheet1') {
+      var sheets = ss.getSheets();
+      if (sheets.length > 0) return sheets[0];
+    }
+    return ss.insertSheet(name);
+  }
+  var allSheets = ss.getSheets();
+  return allSheets.length > 0 ? allSheets[0] : ss.insertSheet('Sheet1');
+}
+
+function doGet() {
+  return jsonResponse_({ ok: true, service: 'Scan-to-Sheet Master Bridge' });
 }
 
 function doPost(e) {
@@ -29,6 +62,19 @@ function doPost(e) {
 
     var payload = JSON.parse(e.postData.contents);
     var action = payload && payload.action ? String(payload.action) : 'appendRows';
+    var spreadsheetId = payload && payload.spreadsheetId ? String(payload.spreadsheetId).trim() : '';
+
+    var ss = openTargetSpreadsheet_(spreadsheetId);
+
+    if (action === 'getMeta') {
+      var sheetNames = ss.getSheets().map(function (s) { return s.getName(); });
+      return jsonResponse_({
+        ok: true,
+        title: ss.getName(),
+        sheetNames: sheetNames
+      });
+    }
+
     if (action !== 'appendRows') {
       return jsonResponse_({ ok: false, error: 'Unsupported action: ' + action });
     }
@@ -38,17 +84,9 @@ function doPost(e) {
       : [];
     var rows = Array.isArray(payload.rows) ? payload.rows : [];
     var requestedSheetName = payload.sheetName ? String(payload.sheetName).trim() : '';
+    var allowHeaderMismatch = Boolean(payload.allowHeaderMismatch);
 
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var sheet;
-    if (requestedSheetName) {
-      sheet = ss.getSheetByName(requestedSheetName);
-      if (!sheet) {
-        sheet = ss.insertSheet(requestedSheetName);
-      }
-    } else {
-      sheet = ss.getActiveSheet() || ss.getSheets()[0];
-    }
+    var sheet = resolveTargetSheet_(ss, requestedSheetName);
 
     // Check Row 1 headers
     var lastRow = sheet.getLastRow();
@@ -71,7 +109,7 @@ function doPost(e) {
         headerRange.setValues([headers]);
         headerRange.setFontWeight('bold');
       }
-    } else if (headers.length > 0) {
+    } else if (headers.length > 0 && !allowHeaderMismatch) {
       var mismatch = row1Values.length !== headers.length;
       if (!mismatch) {
         for (var i = 0; i < headers.length; i++) {
@@ -84,8 +122,12 @@ function doPost(e) {
       if (mismatch) {
         return jsonResponse_({
           ok: false,
+          headerMismatch: {
+            expected: headers,
+            actual: row1Values
+          },
           error:
-            'Header mismatch: expected [' +
+            'Header mismatch on "' + sheet.getName() + '": expected [' +
             headers.join(', ') +
             '] but sheet has [' +
             row1Values.join(', ') +
@@ -116,7 +158,9 @@ function doPost(e) {
 
     return jsonResponse_({
       ok: true,
-      appendedCount: rows.length
+      appendedCount: rows.length,
+      resolvedSheetName: sheet.getName(),
+      spreadsheetTitle: ss.getName()
     });
   } catch (err) {
     return jsonResponse_({

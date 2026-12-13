@@ -160,6 +160,10 @@ test.describe('Scan-to-Sheet E2E (Desktop & Mobile)', () => {
     await expect(syncModal).toBeVisible();
 
     await syncModal.getByTestId('sync-tab-apps-script').click();
+    const bridgeAdvBtn = syncModal.getByTestId('toggle-apps-script-advanced-btn');
+    if (await bridgeAdvBtn.isVisible()) {
+      await bridgeAdvBtn.click();
+    }
     await syncModal
       .getByTestId('apps-script-url-input')
       .fill('https://script.google.com/macros/s/test-bridge/exec');

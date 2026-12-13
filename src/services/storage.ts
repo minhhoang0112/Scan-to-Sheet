@@ -47,19 +47,22 @@ function cloneDefaultColumns(): ColumnConfig[] {
 }
 
 function cloneDefaultSyncConfig(): SyncConfig {
-  const envClientId =
+  const env =
     (typeof import.meta !== 'undefined' &&
-      (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_GOOGLE_CLIENT_ID) ||
-    '';
+      (import.meta as { env?: Record<string, string | undefined> }).env) ||
+    {};
+  const envClientId = env.VITE_GOOGLE_CLIENT_ID || '';
+  const envBridgeUrl = env.VITE_DEFAULT_BRIDGE_URL || '';
 
   return {
-    mode: DEFAULT_SYNC_CONFIG.mode,
+    mode: envBridgeUrl ? 'apps_script' : DEFAULT_SYNC_CONFIG.mode,
     oauth: {
       ...DEFAULT_SYNC_CONFIG.oauth,
       clientId: envClientId,
     },
     appsScript: {
       ...DEFAULT_SYNC_CONFIG.appsScript,
+      webAppUrl: envBridgeUrl,
     },
     chunkSize: DEFAULT_SYNC_CONFIG.chunkSize,
   };
@@ -367,7 +370,22 @@ export function loadSyncConfig(): SyncConfig {
       },
       appsScript: {
         webAppUrl:
-          typeof parsed.appsScript?.webAppUrl === 'string' ? parsed.appsScript.webAppUrl : '',
+          typeof parsed.appsScript?.webAppUrl === 'string' &&
+          parsed.appsScript.webAppUrl.trim().length > 0
+            ? parsed.appsScript.webAppUrl
+            : fallback.appsScript.webAppUrl,
+        spreadsheetInput:
+          typeof parsed.appsScript?.spreadsheetInput === 'string'
+            ? parsed.appsScript.spreadsheetInput
+            : '',
+        spreadsheetId:
+          typeof parsed.appsScript?.spreadsheetId === 'string'
+            ? parsed.appsScript.spreadsheetId
+            : '',
+        spreadsheetTitle:
+          typeof parsed.appsScript?.spreadsheetTitle === 'string'
+            ? parsed.appsScript.spreadsheetTitle
+            : undefined,
         sheetName:
           typeof parsed.appsScript?.sheetName === 'string' ? parsed.appsScript.sheetName : 'Sheet1',
       },
@@ -397,6 +415,15 @@ export function saveSyncConfig(config: SyncConfig): void {
       },
       appsScript: {
         webAppUrl: config.appsScript.webAppUrl ?? '',
+        ...(config.appsScript.spreadsheetInput
+          ? { spreadsheetInput: config.appsScript.spreadsheetInput }
+          : {}),
+        ...(config.appsScript.spreadsheetId
+          ? { spreadsheetId: config.appsScript.spreadsheetId }
+          : {}),
+        ...(config.appsScript.spreadsheetTitle
+          ? { spreadsheetTitle: config.appsScript.spreadsheetTitle }
+          : {}),
         ...(config.appsScript.sheetName !== undefined
           ? { sheetName: config.appsScript.sheetName }
           : {}),

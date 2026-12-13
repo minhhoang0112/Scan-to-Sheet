@@ -85,6 +85,9 @@ export interface GoogleOAuthConfig {
 
 export interface AppsScriptConfig {
   webAppUrl: string;          // https://script.google.com/macros/s/.../exec
+  spreadsheetInput?: string;  // Full Google Sheets URL or bare spreadsheetId (for Multi-Sheet Master Bridge)
+  spreadsheetId?: string;     // Parsed spreadsheetId
+  spreadsheetTitle?: string;  // Resolved spreadsheet title
   sheetName?: string;         // Optional target tab name sent in payload
 }
 

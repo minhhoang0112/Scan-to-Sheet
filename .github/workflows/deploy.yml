@@ -33,6 +33,7 @@ jobs:
       - name: Build production bundle
         env:
           VITE_GOOGLE_CLIENT_ID: 725440145826-0u5mi4ine4g8mdpk7n8i111oinsfnaeq.apps.googleusercontent.com
+          VITE_DEFAULT_BRIDGE_URL: https://script.google.com/macros/s/AKfycbzrNAa4FeEtQLiBmZae6hbAH0rEVMJdkmL5vgY1fn-r0zEC6yWBIjkcP01rLKy3ryAA/exec
         run: npm run build
 
       - name: Setup Pages
